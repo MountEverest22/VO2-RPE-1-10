@@ -1,1 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>VO2 Max Test Recorder</title>
+
+<style>
+/* =========================================================
+   RESET & BASE
+   ========================================================= */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: #F2F5F8;
+  color: #1A2027;
+  -webkit-user-select: none; user-select: none;
+  overscroll-behavior: none;
+}
+button { font-family: inherit; cursor: pointer; border: none; }
+input, textarea, select { font-family: inherit; -webkit-user-select: text; user-select: text; }
+
+/* Screens: only one visible at a time */
+.screen { display: none; min-height: 100vh; padding: 20px; }
+.screen.active { display: block; }
+
+h1, h2, h3 { margin: 0 0 8px 0; }
+
+/* =========================================================
+   HOME SCREEN
+   ========================================================= */
+#homeScreen {
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+#homeScreen.active { display: flex; }
+.home-card {
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  padding: 40px;
+  width: 100%;
+  max-width: 520px;
+}
+.home-title { font-size: 28px; font-weight: 800; color: #14171A; }
+.home-accent-bar { width: 46px; height: 4px; background: #FF7A18; border-radius: 2px; margin-bottom: 14px; }
+.home-subtitle { color: #5A6472; margin-bottom: 28px; font-size: 15px; }
+.field-group { margin-bottom: 22px; }
+.field-group label {
+  display: block; font-size: 15px; font-weight: 600;
+  margin-bottom: 8px; color: #14171A;
+}
+.field-group input[type="text"],
+.field-group select {
+  width: 100%; padding: 14px 16px; font-size: 18px;
+  border: 2px solid #D6DCE2; border-radius: 10px; background: #fff;
+}
+.field-group input[type="text"]:focus,
+.field-group select:focus { outline: none; border-color: #FF7A18; }
+
+.big-btn {
+  width: 100%; padding: 20px; font-size: 22px; font-weight: 800;
+  border-radius: 12px; color: #14171A; background: #FF7A18;
+  transition: transform 0.08s ease, background 0.15s ease;
+}
+.big-btn:active { transform: scale(0.97); background: #E56A0C; }
+.big-btn.start { background: #FF7A18; margin-top: 6px; }
+.big-btn.start:active { background: #E56A0C; }
+
+.resume-banner {
+  background: #FFF4E5; border: 1px solid #F2994A; color: #7A4A00;
+  padding: 14px 16px; border-radius: 10px; margin-bottom: 20px; font-size: 14px;
+}
+
+/* =========================================================
+   TEST SCREEN
+   ========================================================= */
+#testScreen { padding-top: 12px; }
+
+.test-header {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 10px; margin-bottom: 14px;
+}
+#participantDisplay { font-size: 16px; color: #5A6472; font-weight: 600; }
+#intervalDisplay { font-size: 13px; color: #8A94A0; }
+
+.timer-wrap { text-align: center; margin: 4px 0 16px 0; }
+.timer-chip {
+  display: inline-block; background: #14171A; border-radius: 16px;
+  padding: 14px 32px; box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+}
+#timerDisplay {
+  font-size: 64px; font-weight: 800; letter-spacing: 2px;
+  font-variant-numeric: tabular-nums; color: #FF7A18;
+  line-height: 1;
+  text-shadow: 0 0 18px rgba(255,122,24,0.35);
+}
+#pausedTag {
+  display: inline-block; margin-top: 10px; padding: 4px 12px;
+  background: #FF7A18; color: #14171A; font-weight: 800; font-size: 13px;
+  border-radius: 20px; letter-spacing: 1px;
+}
+.hidden { display: none !important; }
+
+/* Reminder banner */
+.reminder-banner {
+  position: sticky; top: 0; z-index: 40;
+  background: #E8483C; color: #fff; text-align: center;
+  padding: 16px; font-size: 22px; font-weight: 800;
+  border-radius: 12px; margin-bottom: 14px;
+  animation: pulse 1s ease-in-out infinite;
+  box-shadow: 0 4px 14px rgba(232,72,60,0.4);
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.75; transform: scale(1.015); }
+}
+
+/* =========================================================
+   BORG SCALE (6-20, zoned to match reference chart)
+   ========================================================= */
+.borg-header {
+  background: #fff; border: 2px solid #14171A; border-radius: 12px 12px 0 0;
+  text-align: center; padding: 14px; font-weight: 800; font-size: 18px; color: #14171A;
+}
+.borg-scale {
+  display: flex; flex-direction: column;
+  margin-bottom: 18px; border: 2px solid #14171A; border-top: none;
+  border-radius: 0 0 12px 12px; overflow: hidden;
+}
+.borg-zone { display: flex; }
+.borg-zone-label {
+  flex: 0 0 96px; display: flex; align-items: center; justify-content: center;
+  text-align: center; font-weight: 800; font-size: 15px; color: #14171A;
+  padding: 8px; border-right: 2px solid #14171A; border-top: 1px solid rgba(0,0,0,0.15);
+}
+.borg-zone:first-child .borg-zone-label { border-top: none; }
+.borg-zone-rows { flex: 1; display: flex; flex-direction: column; }
+.borg-row {
+  display: flex; align-items: center; gap: 18px;
+  padding: 12px 18px; min-height: 52px;
+  border-top: 1px solid rgba(0,0,0,0.15);
+  transition: transform 0.06s ease;
+}
+.borg-zone:first-child .borg-row:first-child { border-top: none; }
+.borg-row:active { transform: scale(0.985); }
+.borg-value {
+  flex: 0 0 auto; width: 34px; text-align: center;
+  font-weight: 800; font-size: 24px; color: #14171A;
+}
+.borg-label { font-size: 16px; font-weight: 700; color: #14171A; }
+
+/* =========================================================
+   READINGS LOG (during test)
+   ========================================================= */
+.readings-log {
+  background: #fff; border-radius: 12px; padding: 14px 16px;
+  margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+.readings-log h3 { font-size: 15px; color: #5A6472; }
+#readingsList { display: flex; flex-direction: column; gap: 6px; max-height: 160px; overflow-y: auto; }
+.reading-row {
+  display: flex; justify-content: space-between; font-size: 15px;
+  padding: 6px 8px; border-radius: 6px; background: #F5F7FA;
+}
+.reading-empty { color: #A0A8B0; font-size: 14px; padding: 6px; }
+
+/* =========================================================
+   TEST CONTROLS
+   ========================================================= */
+.test-controls {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.test-controls button {
+  padding: 18px; font-size: 17px; font-weight: 700; border-radius: 12px; color: #fff;
+}
+#pauseBtn { background: #E67E22; }
+#pauseBtn:active { background: #B9660F; }
+#undoBtn { background: #7A8794; }
+#undoBtn:active { background: #5F6A75; }
+#endTestBtn { background: #C0392B; grid-column: 1 / 3; }
+#endTestBtn:active { background: #922B21; }
+
+/* =========================================================
+   MODAL (RPE entry popup)
+   ========================================================= */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(10,20,30,0.55);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100; padding: 20px;
+}
+.modal {
+  background: #fff; border-radius: 16px; padding: 28px;
+  width: 100%; max-width: 440px;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.25);
+}
+.modal h2 { font-size: 20px; color: #0B5394; margin-bottom: 18px; }
+.modal label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 6px; color: #333; }
+.modal input[type="number"], .modal textarea {
+  width: 100%; padding: 14px; font-size: 20px; border: 2px solid #D6DCE2;
+  border-radius: 10px; margin-bottom: 18px;
+}
+.modal textarea { font-size: 15px; min-height: 60px; resize: vertical; }
+.modal input:focus, .modal textarea:focus { outline: none; border-color: #0B5394; }
+.modal-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modal-buttons button { padding: 16px; font-size: 17px; font-weight: 700; border-radius: 10px; }
+.modal-buttons .secondary { background: #E5E9ED; color: #333; }
+.modal-buttons .secondary:active { background: #CBD2D9; }
+.modal-buttons .primary { background: #1E8449; color: #fff; }
+.modal-buttons .primary:active { background: #145A32; }
+#hrError { color: #C0392B; font-size: 13px; margin: -12px 0 12px 0; display: none; }
+
+/* =========================================================
+   REPORT SCREEN
+   ========================================================= */
+#reportScreen { max-width: 720px; margin: 0 auto; }
+.report-card {
+  background: #fff; border-radius: 16px; padding: 30px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+}
+.report-title { font-size: 24px; font-weight: 800; color: #14171A; }
+.report-meta { color: #5A6472; margin-bottom: 18px; font-size: 15px; }
+.report-stats {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+  margin-bottom: 22px;
+}
+.stat-box {
+  background: #14171A; border-radius: 10px; padding: 14px; text-align: center;
+}
+.stat-box .stat-value { font-size: 26px; font-weight: 800; color: #FF7A18; }
+.stat-box .stat-label { font-size: 12px; color: #B8BFC6; margin-top: 2px; }
+
+table.report-table { width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 14px; }
+table.report-table th, table.report-table td {
+  text-align: left; padding: 8px 10px; border-bottom: 1px solid #E5E9ED;
+}
+table.report-table th { color: #5A6472; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+.report-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.report-actions button { padding: 18px; font-size: 17px; font-weight: 700; border-radius: 10px; color: #14171A; }
+#newTestBtn { background: #FF7A18; }
+#newTestBtn:active { background: #E56A0C; }
+
+/* =========================================================
+   RESPONSIVE — iPad landscape: 2-column Borg scale to reduce scrolling
+   ========================================================= */
+@media (orientation: landscape) and (min-width: 900px) {
+  .borg-row { padding: 8px 18px; min-height: 40px; }
+  .borg-zone-label { font-size: 13px; }
+  .borg-value { font-size: 20px; }
+  .borg-label { font-size: 14px; }
+  #timerDisplay { font-size: 54px; }
+  .screen { padding: 14px 24px; }
+}
+@media (max-width: 420px) {
+  #timerDisplay { font-size: 48px; }
+  .borg-label { font-size: 14px; }
+  .borg-zone-label { flex-basis: 72px; font-size: 13px; }
+  .report-stats { grid-template-columns: 1fr; }
+}
+
+/* ========================================================= */
+</style>
+</head>
+<body>
+
+<!-- =========================================================
+     HOME SCREEN
+     ========================================================= -->
+<div id="homeScreen" class="screen active">
+  <div class="home-card">
+    <div class="home-title">VO2 Max Test Recorder</div>
+    <div class="home-accent-bar"></div>
+    <div class="home-subtitle">Records RPE, heart rate, and time during a ramp test. Does not calculate VO2 max.</div>
+
+    <div id="resumeBanner" class="resume-banner hidden">
+      A previous test in progress was found.
+      <div style="margin-top:10px; display:flex; gap:8px;">
+        <button id="resumeBtn" class="big-btn" style="padding:12px; font-size:16px;">Resume Test</button>
+        <button id="discardBtn" class="big-btn" style="padding:12px; font-size:16px; background:#7A8794;">Discard</button>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label for="participantNameInput">Participant Name (optional)</label>
+      <input type="text" id="participantNameInput" placeholder="e.g. J. Smith">
+    </div>
+
+    <div class="field-group">
+      <label for="intervalSelect">Reminder Interval</label>
+      <select id="intervalSelect">
+        <option value="1">Every 1 minute</option>
+        <option value="2">Every 2 minutes</option>
+      </select>
+    </div>
+
+    <button id="startTestBtn" class="big-btn start">START TEST</button>
+  </div>
+</div>
+
+<!-- =========================================================
+     TEST SCREEN
+     ========================================================= -->
+<div id="testScreen" class="screen">
+  <div id="reminderBanner" class="reminder-banner hidden">⏰ Ask for RPE</div>
+
+  <div class="test-header">
+    <div>
+      <div id="participantDisplay">Participant</div>
+      <div id="intervalDisplay"></div>
+    </div>
+  </div>
+
+  <div class="timer-wrap">
+    <div class="timer-chip"><div id="timerDisplay">00:00</div></div>
+    <div id="pausedTag" class="hidden">PAUSED</div>
+  </div>
+
+  <div class="borg-header">Borg Rating of Perceived Exertion</div>
+  <div class="borg-scale" id="borgScale"><!-- zones/rows injected by JS --></div>
+
+  <div class="readings-log">
+    <h3>Readings</h3>
+    <div id="readingsList"><div class="reading-empty">No readings yet</div></div>
+  </div>
+
+  <div class="test-controls">
+    <button id="pauseBtn">Pause</button>
+    <button id="undoBtn">Undo Last Entry</button>
+    <button id="endTestBtn">End Test</button>
+  </div>
+</div>
+
+<!-- =========================================================
+     RPE / HEART RATE ENTRY POPUP
+     ========================================================= -->
+<div id="rpePopup" class="modal-overlay hidden">
+  <div class="modal">
+    <h2 id="popupRpeTitle">RPE 5 — Hard</h2>
+    <label for="heartRateInput">Heart Rate (bpm)</label>
+    <input type="number" id="heartRateInput" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 168" autocomplete="off">
+    <div id="hrError">Please enter a heart rate.</div>
+    <label for="notesInput">Optional Notes</label>
+    <textarea id="notesInput" placeholder="Optional"></textarea>
+    <div class="modal-buttons">
+      <button id="cancelReadingBtn" class="secondary">Cancel</button>
+      <button id="saveReadingBtn" class="primary">Save Reading</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================
+     REPORT SCREEN
+     ========================================================= -->
+<div id="reportScreen" class="screen">
+  <div class="report-card">
+    <div class="report-title">VO2 Max Test Report</div>
+    <div class="report-meta" id="reportMeta"></div>
+
+    <div class="report-stats">
+      <div class="stat-box"><div class="stat-value" id="statTotalTime">--</div><div class="stat-label">Total Test Time</div></div>
+      <div class="stat-box"><div class="stat-value" id="statMaxHR">--</div><div class="stat-label">Highest Heart Rate</div></div>
+      <div class="stat-box"><div class="stat-value" id="statMaxRPE">--</div><div class="stat-label">Highest RPE</div></div>
+    </div>
+
+    <table class="report-table">
+      <thead><tr><th>Time</th><th>RPE</th><th>Heart Rate</th><th>Notes</th></tr></thead>
+      <tbody id="reportTableBody"></tbody>
+    </table>
+
+    <div class="report-actions no-print">
+      <button id="newTestBtn">Start New Test</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   BORG CR-10 SCALE DATA
+   Colors are close approximations of the reference chart's
+   blue -> green -> yellow -> orange -> red gradient.
+   ========================================================= */
+var BORG_ZONES = [
+  {
+    name: "Green",
+    color: "#1E9E54",
+    rows: [
+      { value: 6, label: "Zero Exertion" },
+      { value: 7, label: "Extremely light" },
+      { value: 8, label: "Minimal effort" }
+    ]
+  },
+  {
+    name: "Yellow",
+    color: "#F6D54A",
+    rows: [
+      { value: 9,  label: "Very light exertion (comfortable)" },
+      { value: 10, label: "Just start to hear breathing" },
+      { value: 11, label: "Conversation is easy" },
+      { value: 12, label: "Light exertion" }
+    ]
+  },
+  {
+    name: "Orange",
+    color: "#F2954A",
+    rows: [
+      { value: 13, label: "Somewhat hard" },
+      { value: 14, label: "Breathing hard but not struggling" },
+      { value: 15, label: "Can converse but not full sentences" },
+      { value: 16, label: "Hard work" }
+    ]
+  },
+  {
+    name: "Red",
+    color: "#F23F3A",
+    rows: [
+      { value: 17, label: "Very hard - getting uncomfortable" },
+      { value: 18, label: "Can no longer converse" },
+      { value: 19, label: "Extremely hard - body is screaming" },
+      { value: 20, label: "Maximal exertion" }
+    ]
+  }
+];
+
+/* =========================================================
+   STATE
+   Everything needed to reconstruct the test is kept here and
+   mirrored to localStorage so an accidental reload during a
+   test does not lose data.
+   ========================================================= */
+var testState = {
+  participantName: "",
+  intervalMinutes: 1,
+  isActive: false,          // a test has been started and not ended
+  isPaused: false,
+  startTimestamp: null,     // ms epoch when current running segment began
+  accumulatedMs: 0,         // ms elapsed before the current running segment
+  readings: [],             // { minute, rpe, rpeLabel, heartRate, notes }
+  lastReminderMinute: -1    // last elapsed-minute mark a reminder was shown for
+};
+
+var STORAGE_KEY = "vo2TestState_v1";
+var timerIntervalId = null;
+var pendingRpe = null; // { value, label } selected but not yet saved
+
+/* =========================================================
+   DOM REFERENCES
+   ========================================================= */
+var homeScreen = document.getElementById("homeScreen");
+var testScreen = document.getElementById("testScreen");
+var reportScreen = document.getElementById("reportScreen");
+
+var resumeBanner = document.getElementById("resumeBanner");
+var resumeBtn = document.getElementById("resumeBtn");
+var discardBtn = document.getElementById("discardBtn");
+
+var participantNameInput = document.getElementById("participantNameInput");
+var intervalSelect = document.getElementById("intervalSelect");
+var startTestBtn = document.getElementById("startTestBtn");
+
+var reminderBanner = document.getElementById("reminderBanner");
+var participantDisplay = document.getElementById("participantDisplay");
+var intervalDisplay = document.getElementById("intervalDisplay");
+var timerDisplay = document.getElementById("timerDisplay");
+var pausedTag = document.getElementById("pausedTag");
+var borgScaleEl = document.getElementById("borgScale");
+var readingsList = document.getElementById("readingsList");
+
+var pauseBtn = document.getElementById("pauseBtn");
+var undoBtn = document.getElementById("undoBtn");
+var endTestBtn = document.getElementById("endTestBtn");
+
+var rpePopup = document.getElementById("rpePopup");
+var popupRpeTitle = document.getElementById("popupRpeTitle");
+var heartRateInput = document.getElementById("heartRateInput");
+var notesInput = document.getElementById("notesInput");
+var hrError = document.getElementById("hrError");
+var cancelReadingBtn = document.getElementById("cancelReadingBtn");
+var saveReadingBtn = document.getElementById("saveReadingBtn");
+
+var reportMeta = document.getElementById("reportMeta");
+var statTotalTime = document.getElementById("statTotalTime");
+var statMaxHR = document.getElementById("statMaxHR");
+var statMaxRPE = document.getElementById("statMaxRPE");
+var reportTableBody = document.getElementById("reportTableBody");
+var newTestBtn = document.getElementById("newTestBtn");
+
+/* =========================================================
+   SCREEN NAVIGATION
+   ========================================================= */
+function showScreen(screenEl) {
+  [homeScreen, testScreen, reportScreen].forEach(function (s) {
+    s.classList.remove("active");
+  });
+  screenEl.classList.add("active");
+}
+
+/* =========================================================
+   TIME FORMATTING
+   ========================================================= */
+function formatMMSS(ms) {
+  var totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  var minutes = Math.floor(totalSeconds / 60);
+  var seconds = totalSeconds % 60;
+  return (minutes < 10 ? "0" : "") + minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+}
+
+function getElapsedMs() {
+  if (!testState.isActive) return testState.accumulatedMs;
+  if (testState.isPaused) return testState.accumulatedMs;
+  return testState.accumulatedMs + (Date.now() - testState.startTimestamp);
+}
+
+/* =========================================================
+   AUDIO + VIBRATION (no external files — generated in-browser)
+   ========================================================= */
+var audioCtx = null;
+function playReminderSound() {
+  try {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    var now = audioCtx.currentTime;
+    [0, 0.22].forEach(function (offset) {
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.3, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.2);
+    });
+  } catch (e) { /* audio not available — fail silently */ }
+}
+function vibrateIfSupported() {
+  if ("vibrate" in navigator) { navigator.vibrate([200, 100, 200]); }
+}
+
+/* =========================================================
+   LOCALSTORAGE PERSISTENCE
+   ========================================================= */
+function persistState() {
+  var snapshot = {
+    participantName: testState.participantName,
+    intervalMinutes: testState.intervalMinutes,
+    isActive: testState.isActive,
+    isPaused: true,                 // always store as a frozen snapshot
+    elapsedMsSnapshot: getElapsedMs(),
+    readings: testState.readings,
+    lastReminderMinute: testState.lastReminderMinute
+  };
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot)); } catch (e) { /* storage unavailable */ }
+}
+function clearPersistedState() {
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+}
+function loadPersistedState() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    var parsed = JSON.parse(raw);
+    if (parsed && parsed.isActive) return parsed;
+    return null;
+  } catch (e) { return null; }
+}
+
+/* =========================================================
+   INIT — check for an in-progress test on load
+   ========================================================= */
+(function init() {
+  renderBorgScale();
+  var saved = loadPersistedState();
+  if (saved) {
+    resumeBanner.classList.remove("hidden");
+    resumeBtn.onclick = function () {
+      testState.participantName = saved.participantName || "";
+      testState.intervalMinutes = saved.intervalMinutes || 1;
+      testState.readings = saved.readings || [];
+      testState.lastReminderMinute = saved.lastReminderMinute != null ? saved.lastReminderMinute : -1;
+      testState.accumulatedMs = saved.elapsedMsSnapshot || 0;
+      testState.isPaused = true; // resume in paused state; trainer taps Resume
+      testState.isActive = true;
+      enterTestScreen();
+      resumeBanner.classList.add("hidden");
+    };
+    discardBtn.onclick = function () {
+      clearPersistedState();
+      resumeBanner.classList.add("hidden");
+    };
+  }
+})();
+
+/* =========================================================
+   BORG SCALE RENDERING
+   ========================================================= */
+function renderBorgScale() {
+  borgScaleEl.innerHTML = "";
+  BORG_ZONES.forEach(function (zone) {
+    var zoneEl = document.createElement("div");
+    zoneEl.className = "borg-zone";
+    zoneEl.style.background = zone.color;
+
+    var labelEl = document.createElement("div");
+    labelEl.className = "borg-zone-label";
+    labelEl.textContent = zone.name;
+    zoneEl.appendChild(labelEl);
+
+    var rowsEl = document.createElement("div");
+    rowsEl.className = "borg-zone-rows";
+
+    zone.rows.forEach(function (row) {
+      var rowEl = document.createElement("div");
+      rowEl.className = "borg-row";
+      rowEl.style.background = zone.color;
+
+      var valueEl = document.createElement("div");
+      valueEl.className = "borg-value";
+      valueEl.textContent = row.value;
+
+      var rowLabelEl = document.createElement("div");
+      rowLabelEl.className = "borg-label";
+      rowLabelEl.textContent = row.label;
+
+      rowEl.appendChild(valueEl);
+      rowEl.appendChild(rowLabelEl);
+      rowEl.addEventListener("click", function () { onBorgRowTapped(row); });
+      rowsEl.appendChild(rowEl);
+    });
+
+    zoneEl.appendChild(rowsEl);
+    borgScaleEl.appendChild(zoneEl);
+  });
+}
+
+/* =========================================================
+   HOME SCREEN → START TEST
+   ========================================================= */
+startTestBtn.addEventListener("click", function () {
+  testState.participantName = participantNameInput.value.trim();
+  testState.intervalMinutes = parseInt(intervalSelect.value, 10);
+  testState.isActive = true;
+  testState.isPaused = false;
+  testState.accumulatedMs = 0;
+  testState.startTimestamp = Date.now();
+  testState.readings = [];
+  testState.lastReminderMinute = -1;
+  enterTestScreen();
+  persistState();
+});
+
+function enterTestScreen() {
+  participantDisplay.textContent = testState.participantName ? testState.participantName : "Participant (unnamed)";
+  intervalDisplay.textContent = "Reminder every " + testState.intervalMinutes + " minute" + (testState.intervalMinutes > 1 ? "s" : "");
+  if (testState.isPaused) {
+    testState.startTimestamp = null;
+    pausedTag.classList.remove("hidden");
+    pauseBtn.textContent = "Resume";
+  } else {
+    testState.startTimestamp = Date.now();
+    pausedTag.classList.add("hidden");
+    pauseBtn.textContent = "Pause";
+  }
+  renderReadingsList();
+  showScreen(testScreen);
+  startTimerLoop();
+}
+
+/* =========================================================
+   TIMER LOOP + REMINDER CHECK
+   ========================================================= */
+function startTimerLoop() {
+  if (timerIntervalId) clearInterval(timerIntervalId);
+  timerIntervalId = setInterval(tick, 250);
+  tick();
+}
+function tick() {
+  var elapsedMs = getElapsedMs();
+  timerDisplay.textContent = formatMMSS(elapsedMs);
+  if (!testState.isPaused) checkReminder(elapsedMs);
+}
+function checkReminder(elapsedMs) {
+  var elapsedMinutes = Math.floor(elapsedMs / 60000);
+  if (elapsedMinutes > 0 &&
+      elapsedMinutes % testState.intervalMinutes === 0 &&
+      elapsedMinutes !== testState.lastReminderMinute) {
+    testState.lastReminderMinute = elapsedMinutes;
+    reminderBanner.classList.remove("hidden");
+    playReminderSound();
+    vibrateIfSupported();
+  }
+}
+function dismissReminder() {
+  reminderBanner.classList.add("hidden");
+}
+
+/* =========================================================
+   PAUSE / RESUME
+   ========================================================= */
+pauseBtn.addEventListener("click", function () {
+  if (!testState.isPaused) {
+    testState.accumulatedMs = getElapsedMs();
+    testState.isPaused = true;
+    pausedTag.classList.remove("hidden");
+    pauseBtn.textContent = "Resume";
+  } else {
+    testState.startTimestamp = Date.now();
+    testState.isPaused = false;
+    pausedTag.classList.add("hidden");
+    pauseBtn.textContent = "Pause";
+  }
+  persistState();
+});
+
+/* =========================================================
+   RPE ROW TAPPED → OPEN POPUP
+   ========================================================= */
+function onBorgRowTapped(row) {
+  if (!testState.isActive || testState.isPaused) return;
+  pendingRpe = row;
+  dismissReminder();
+  popupRpeTitle.textContent = "RPE " + row.value + (row.label ? " — " + row.label : "");
+  heartRateInput.value = "";
+  notesInput.value = "";
+  hrError.style.display = "none";
+  rpePopup.classList.remove("hidden");
+  setTimeout(function () { heartRateInput.focus(); }, 50);
+}
+
+cancelReadingBtn.addEventListener("click", function () {
+  pendingRpe = null;
+  rpePopup.classList.add("hidden");
+});
+
+saveReadingBtn.addEventListener("click", function () {
+  var hrValue = parseInt(heartRateInput.value, 10);
+  if (isNaN(hrValue) || hrValue <= 0) {
+    hrError.style.display = "block";
+    return;
+  }
+  hrError.style.display = "none";
+
+  var elapsedMs = getElapsedMs();
+  var roundedMinute = Math.round(elapsedMs / 60000);
+
+  testState.readings.push({
+    minute: roundedMinute,
+    rpe: pendingRpe.value,
+    rpeLabel: pendingRpe.label,
+    heartRate: hrValue,
+    notes: notesInput.value.trim()
+  });
+
+  pendingRpe = null;
+  rpePopup.classList.add("hidden");
+  renderReadingsList();
+  persistState();
+});
+
+/* =========================================================
+   READINGS LIST (live, during test)
+   ========================================================= */
+function renderReadingsList() {
+  if (testState.readings.length === 0) {
+    readingsList.innerHTML = '<div class="reading-empty">No readings yet</div>';
+    return;
+  }
+  readingsList.innerHTML = "";
+  testState.readings.forEach(function (r) {
+    var row = document.createElement("div");
+    row.className = "reading-row";
+    row.innerHTML = "<span>" + r.minute + " min</span><span>RPE " + r.rpe + "</span><span>" + r.heartRate + " bpm</span>";
+    readingsList.appendChild(row);
+  });
+  readingsList.scrollTop = readingsList.scrollHeight;
+}
+
+/* =========================================================
+   UNDO LAST ENTRY
+   ========================================================= */
+undoBtn.addEventListener("click", function () {
+  if (testState.readings.length === 0) return;
+  testState.readings.pop();
+  renderReadingsList();
+  persistState();
+});
+
+/* =========================================================
+   END TEST → REPORT
+   ========================================================= */
+endTestBtn.addEventListener("click", function () {
+  var finalElapsedMs = getElapsedMs();
+  testState.isPaused = true;
+  testState.accumulatedMs = finalElapsedMs;
+  testState.isActive = false;
+  clearInterval(timerIntervalId);
+
+  buildReport(finalElapsedMs);
+  clearPersistedState();
+  showScreen(reportScreen);
+});
+
+/* =========================================================
+   REPORT BUILDING
+   ========================================================= */
+function buildReport(finalElapsedMs) {
+  var dateStr = new Date().toLocaleDateString();
+  var nameStr = testState.participantName ? testState.participantName : "Unnamed participant";
+  reportMeta.textContent = nameStr + "  •  " + dateStr;
+
+  statTotalTime.textContent = formatMMSS(finalElapsedMs);
+
+  var maxHR = 0, maxRPE = null;
+  testState.readings.forEach(function (r) {
+    if (r.heartRate > maxHR) maxHR = r.heartRate;
+    if (maxRPE === null || r.rpe > maxRPE) maxRPE = r.rpe;
+  });
+  statMaxHR.textContent = maxHR > 0 ? maxHR + " bpm" : "--";
+  statMaxRPE.textContent = maxRPE !== null ? maxRPE : "--";
+
+  reportTableBody.innerHTML = "";
+  if (testState.readings.length === 0) {
+    var emptyRow = document.createElement("tr");
+    emptyRow.innerHTML = '<td colspan="4" style="color:#A0A8B0;">No readings recorded</td>';
+    reportTableBody.appendChild(emptyRow);
+  } else {
+    testState.readings.forEach(function (r) {
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + r.minute + " min</td>" +
+        "<td>" + r.rpe + (r.rpeLabel ? " (" + r.rpeLabel + ")" : "") + "</td>" +
+        "<td>" + r.heartRate + " bpm</td>" +
+        "<td>" + (r.notes || "") + "</td>";
+      reportTableBody.appendChild(tr);
+    });
+  }
+}
+
+newTestBtn.addEventListener("click", function () { resetToHome(); });
+
+function resetToHome() {
+  testState = {
+    participantName: "", intervalMinutes: 1, isActive: false, isPaused: false,
+    startTimestamp: null, accumulatedMs: 0, readings: [], lastReminderMinute: -1
+  };
+  participantNameInput.value = "";
+  intervalSelect.value = "1";
+  showScreen(homeScreen);
+}
+</script>
+</body>
+</html>
 
